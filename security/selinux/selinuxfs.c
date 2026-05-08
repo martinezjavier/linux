@@ -268,6 +268,41 @@ static const struct file_operations sel_handle_status_ops = {
 	.llseek		= generic_file_llseek,
 };
 
+/*
+ * Ignore truncate (shell redirection uses O_TRUNC).  Inodes with setattr NULL
+ * fall through to simple_setattr() -> truncate_setsize(), which unmaps live
+ * mmap mappings on pseudo-files (status page, policy mmap, etc.).  Strip
+ * ATTR_SIZE before simple_setattr(); same as ocfs2 dlmfs (commit e8fce482f370).
+ *
+ * Hook selinuxfs_file_inode_operations on every regular file from
+ * sel_make_inode(), and tag root dentries after simple_fill_super() since it
+ * does not use sel_make_inode().
+ */
+static int selinuxfs_file_setattr(struct mnt_idmap *idmap,
+				  struct dentry *dentry, struct iattr *attr)
+{
+	attr->ia_valid &= ~ATTR_SIZE;
+	return simple_setattr(idmap, dentry, attr);
+}
+
+static const struct inode_operations selinuxfs_file_inode_operations = {
+	.setattr	= selinuxfs_file_setattr,
+};
+
+static void selinuxfs_tag_simple_fill_super_files(struct super_block *sb)
+{
+	struct dentry *child;
+
+	inode_lock(sb->s_root->d_inode);
+	hlist_for_each_entry(child, &sb->s_root->d_children, d_sib) {
+		struct inode *inode = child->d_inode;
+
+		if (inode && S_ISREG(inode->i_mode))
+			inode->i_op = &selinuxfs_file_inode_operations;
+	}
+	inode_unlock(sb->s_root->d_inode);
+}
+
 static ssize_t sel_write_disable(struct file *file, const char __user *buf,
 				 size_t count, loff_t *ppos)
 
@@ -1206,6 +1241,8 @@ static struct inode *sel_make_inode(struct super_block *sb, umode_t mode)
 	if (ret) {
 		ret->i_mode = mode;
 		simple_inode_init_ts(ret);
+		if (S_ISREG(mode))
+			ret->i_op = &selinuxfs_file_inode_operations;
 	}
 	return ret;
 }
@@ -1994,6 +2031,8 @@ static int sel_fill_super(struct super_block *sb, struct fs_context *fc)
 	ret = simple_fill_super(sb, SELINUX_MAGIC, selinux_files);
 	if (ret)
 		goto err;
+
+	selinuxfs_tag_simple_fill_super_files(sb);
 
 	fsi = sb->s_fs_info;
 	fsi->bool_dir = sel_make_dir(sb->s_root, BOOL_DIR_NAME, &fsi->last_ino);
