@@ -107,6 +107,7 @@ TARGETS += rtc
 TARGETS += rust
 TARGETS += sched_ext
 TARGETS += seccomp
+TARGETS += selinux
 TARGETS += sgx
 TARGETS += signal
 TARGETS += size
