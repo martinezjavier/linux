@@ -44,6 +44,7 @@
 #include "objsec.h"
 #include "conditional.h"
 #include "ima.h"
+#include "selinuxfs_internal.h"
 
 enum sel_inos {
 	SEL_ROOT_INO = 2,
@@ -281,7 +282,7 @@ static const struct file_operations sel_handle_status_ops = {
 static int selinuxfs_file_setattr(struct mnt_idmap *idmap,
 				  struct dentry *dentry, struct iattr *attr)
 {
-	attr->ia_valid &= ~ATTR_SIZE;
+	selinuxfs_iattr_ignore_truncate(attr);
 	return simple_setattr(idmap, dentry, attr);
 }
 

@@ -98,3 +98,14 @@ config SECURITY_SELINUX_DEBUG
 
 		echo -n 'file "security/selinux/*" +p' > \
 			/proc/dynamic_debug/control
+
+config SECURITY_SELINUX_KUNIT_TEST
+	bool "KUnit tests for selinuxfs helpers" if !KUNIT_ALL_TESTS
+	depends on KUNIT=y && SECURITY_SELINUX
+	default KUNIT_ALL_TESTS
+	help
+	  Build KUnit tests for selinuxfs inline helpers (setattr / truncate).
+
+	  See Documentation/dev-tools/kunit/index.rst
+
+	  If you are unsure, answer N.
